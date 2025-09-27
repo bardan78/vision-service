@@ -1,0 +1,19 @@
+# Środowiska wirtualne
+venv/
+.venv/
+
+# Pliki cache Pythona
+__pycache__/
+*.pyc
+
+# Katalog z pobranymi modelami AI
+# Ten katalog jest zarządzany przez wolumen w docker-compose.yml
+model_cache/
+
+# Pliki generowane przez edytory kodu i IDE
+.idea/
+.vscode/
+
+# Pliki systemowe
+.DS_Store
+Thumbs.db

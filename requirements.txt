@@ -1,0 +1,10 @@
+# Zależności dla serwera API
+fastapi
+uvicorn[standard]
+python-multipart
+
+opencv-python
+fast-plate-ocr
+# Wymuszamy wersję NumPy < 2.0, aby zapewnić kompatybilność
+# z prekompilowanym onnxruntime-gpu.
+numpy<2

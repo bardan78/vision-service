@@ -1,0 +1,67 @@
+# =================================================================================
+# ETAP 1: BUDOWANIE ZALEŻNOŚCI (THE "BUILDER" STAGE)
+# Używamy pełnego obrazu deweloperskiego, aby mieć wszystkie narzędzia.
+# =================================================================================
+FROM nvidia/cuda:12.9.1-cudnn-devel-ubuntu22.04 AS builder
+
+# Ustawiamy zmienne środowiskowe
+ENV TZ=Europe/Warsaw
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+# --- ZMIANA: Dodajemy pakiet 'tzdata' ---
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    tzdata \
+    python3.11 \
+    python3-pip \
+    ffmpeg \
+    libsm6 \
+    libxext6 \
+    libgl1-mesa-glx \
+    && rm -rf /var/lib/apt/lists/*
+
+# Ustawiamy katalog roboczy
+WORKDIR /app
+
+# Instalujemy zależności Pythona.
+# Kopiujemy tylko requirements.txt, aby Docker mógł cache'ować tę warstwę.
+COPY requirements.txt .
+RUN python3.11 -m pip install --no-cache-dir --pre \
+    --extra-index-url https://download.pytorch.org/whl/nightly/cu129 \
+    torch torchvision torchaudio \
+    -r requirements.txt
+
+
+# =================================================================================
+# ETAP 2: TWORZENIE FINALNEGO, MAŁEGO OBRAZU PRODUKCYJNEGO
+# Zaczynamy od znacznie mniejszego obrazu "runtime".
+# =================================================================================
+FROM nvidia/cuda:12.9.1-cudnn-runtime-ubuntu22.04
+
+# Ponownie ustawiamy zmienne środowiskowe
+ENV TZ=Europe/Warsaw
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+# --- ZMIANA: Dodajemy pakiet 'tzdata' ---
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    tzdata \
+    python3.11 \
+    ffmpeg \
+    libsm6 \
+    libxext6 \
+    libgl1-mesa-glx \
+    && rm -rf /var/lib/apt/lists/*
+
+# Ustawiamy katalog roboczy
+WORKDIR /app
+
+# --- MAGIA MULTI-STAGE ---
+# Kopiujemy tylko i wyłącznie zainstalowane pakiety Python z etapu "builder".
+COPY --from=builder /usr/local/lib/python3.11/dist-packages /usr/local/lib/python3.11/dist-packages
+
+# Kopiujemy kod naszej aplikacji
+COPY . .
+
+# Uruchamiamy aplikację
+CMD ["python3.11", "main.py"]

@@ -1,0 +1,79 @@
+Plan Projektu: Autonomiczny Mikroserwis Vision
+Cel Główny: Stworzenie niezależnego,
+reużywalnego serwisu do ogólnej analizy obrazu, który będzie działał lokalnie na Twoim GPU i udostępniał API
+w stylu OpenAI.
+
+Architektura Docelowa:
+
++--------------------------------+                          +--------------------------------+
+|        PROJEKT SMART-GATE      |                          |      PROJEKT VISION-SERVICE    |
+|                                |                          |                                |
+|  +--------------------------+  |                          |  +--------------------------+  |
+|  |     Aplikacja SmartGate  |  |                          |  |      Serwer API (FastAPI)  |  |
+|  |  (Detekcja YOLO na GPU)  |  |                          |  | (Model Moondream2 na GPU)  |  |
+|  +--------------------------+  |                          |  +--------------------------+  |
+|              |               |                          |              ^               |
+|              v               |                          |              |               |
+|  +--------------------------+  |                          |  +--------------------------+  |
+|  |      Klient HTTP         |  |                          |  | Endpoint: /v1/chat/compl |  |
+|  | (wysyła obraz do analizy)|  |                          |  +--------------------------+  |
+|  +--------------------------+  |                          |                                |
++-----------------|--------------+                          +----------------|---------------+
+                  |                                                        ^
+                  |           ZAPYTANIE HTTP (z obrazem i promptem)        |
+                  +--------------------------------------------------------+
+                                                                           |
+                  <--------------------------------------------------------+
+                               ODPOWIEDŹ HTTP (z tekstem)
+
+
+                  Sieć: Docker "shared-network" (most między projektami)
+
+Kroki Implementacji
+Krok 1: Stworzenie struktury nowego projektu
+Stworzymy nowy katalog dla naszego serwisu o nazwie
+                  -- vision-service/
+                               <-- NOWY PROJEKT
+   |-- main.py                 <-- Serwer API
+   |-- Dockerfile              <-- Skopiowany i zmodyfikowany z smart-gate
+   |-- requirements.txt        <-- Zależności dla serwisu
+   `-- docker-compose.yml <-- Plik compose dla tego serwisu
+
+`-- smart-gate/                 <-- Istniejący projekt -- ...
+
+Krok 2: Stworzenie Dockerfile dla serwisu vision_service
+Wykorzystamy sprawdzony Dockerfile z projektu smart-gate,
+ aby zapewnić bezproblemową współpracę z GPU.
+ Zmienimy tylko ścieżkę do requirements.txt i komendę startową na uvicorn.
+ Krok 3: Zdefiniowanie zależności w vision_service/requirements.txt
+ Plik będzie zawierał biblioteki dla serwera API (FastAPI) i modelu VLM (Transformers, PyTorch).
+ # Zależności dla serwera API
+fastapi
+uvicorn[standard]
+python-multipart
+
+# Zależności dla modelu VLM (moondream2)
+# PyTorch będzie instalowany osobno w Dockerfile
+transformers
+einops
+accelerate
+pillow
+Krok 4: Implementacja serwera API w vision_service/main.pyStworzymy serwer w FastAPI, który:
+1.Przy starcie załaduje model moondream2 do pamięci VRAM.
+2.Udostępni endpoint POST /v1/chat/completions, który będzie przyjmował zapytania w formacie JSON
+identycznym jak API OpenAI (zawierające listę messages z obrazem i promptem).
+3.Przekaże obraz i prompt do modelu, a odpowiedź zwróci w standardowym formacie OpenAI.
+Krok 5: Konfiguracja docker-compose.vision.yml Ten plik uruchomi nasz serwis.
+1.Zdefiniuje serwis o nazwie vision_service.
+2.Przypisze mu dostęp do GPU.
+3.Wystawi port (np. 8000:8000).
+4.Podłączy kontener do wspólnej sieci  shared-network.
+Krok 6: Stworzenie wspólnej sieci DockerWykonamy jednorazowo w terminalu:Shell Scriptdocker network c
+ reate shared-networkKrok
+ 7: Modyfikacja projektu smart-gate (na końcu)Gdy vision_service będzie działał, w projekcie smart-gate:
+ 1.Zaktualizujemy docker-compose.yml, aby podłączyć go do shared-network.
+ 2.Dodamy zmienną środowiskową VISION_SERVICE_URL=http://vision_service:8000/v1/chat/completions.
+ 3.Zaktualizujemy klasę LicensePlateRecognizer, aby wysyłała zapytania pod ten nowy adres.
+ Nazwa klasy w smart-gate może pozostać, ponieważ z jego perspektywy jej
+ rola to wciąż rozpoznawanie tablic.
+ ``

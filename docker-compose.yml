@@ -1,0 +1,21 @@
+
+services:
+  app:
+    build: .
+    container_name: fastplateocr_app
+    volumes:
+      - .:/app  # Mapowanie kodu aplikacji
+      # Mapujemy lokalny katalog na katalog cache wewnątrz kontenera.
+      # Dzięki temu pobrany model zostanie zapisany na Twoim dysku.
+      - ./model_cache:/root/.cache/fast-plate-ocr
+    ports:
+      - "8000:8000"  # Przekieruj port 8000 z hosta do portu 8000 w kontenerze
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    stdin_open: true
+    tty: true
