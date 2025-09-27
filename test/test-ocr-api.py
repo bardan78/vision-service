@@ -1,9 +1,11 @@
 
 import os
-import base64
-import requests
-import json
 import time
+import sys
+
+# Dodajemy ścieżkę do głównego katalogu projektu, aby umożliwić import z `utils`
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from utils.client import VisionServiceClient
 
 # --- Konfiguracja ---
 API_URL = "http://localhost:8000/v1/chat/completions"
@@ -11,18 +13,6 @@ IMAGE_DIR = "../test/images"
 NUM_TEST_IMAGES = 300
 
 # --- Funkcje pomocnicze ---
-def encode_image_to_base64(image_path):
-    """Odczytuje obraz i koduje go do formatu Base64."""
-    try:
-        with open(image_path, "rb") as image_file:
-            return base64.b64encode(image_file.read()).decode('utf-8')
-    except FileNotFoundError:
-        print(f"BŁĄD: Nie znaleziono pliku obrazu w ścieżce: {image_path}")
-        return None
-    except Exception as e:
-        print(f"BŁĄD: Nie można odczytać lub zakodować obrazu: {e}")
-        return None
-
 def parse_filename(filename):
     """Parsuje nazwę pliku, aby wyodrębnić numer rejestracyjny i czas wykonania."""
     try:
@@ -33,55 +23,6 @@ def parse_filename(filename):
         return ground_truth_plate, other_model_time_ms
     except (IndexError, ValueError) as e:
         print(f"OSTRZEŻENIE: Nie można sparsować nazwy pliku: {filename}. Pomijam. Błąd: {e}")
-        return None, None
-
-def test_single_image(image_path, ground_truth_plate):
-    """Wysyła pojedynczy obraz do API i wyświetla wynik."""
-    base64_image = encode_image_to_base64(image_path)
-    if not base64_image:
-        return None, None
-
-    headers = {"Content-Type": "application/json"}
-    payload = {
-        "model": "fast-plate-ocr",
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image_url",
-                        "image_url": {
-                            "url": f"data:image/jpeg;base64,{base64_image}"
-                        }
-                    }
-                ]
-            }
-        ],
-        "max_tokens": 50
-    }
-
-    try:
-        start_time = time.time()
-        response = requests.post(API_URL, headers=headers, data=json.dumps(payload))
-        end_time = time.time()
-        response.raise_for_status()
-
-        response_json = response.json()
-        duration_ms = (end_time - start_time) * 1000
-
-        if response_json.get("choices"):
-            assistant_message = response_json["choices"][0]["message"]["content"]
-            # Usuwamy znaki '_' z odpowiedzi naszego API przed zwróceniem
-            cleaned_result = assistant_message.replace('_', '')
-            return cleaned_result, duration_ms
-        else:
-            return "BRAK ODPOWIEDZI", duration_ms
-
-    except requests.exceptions.RequestException as e:
-        print(f"BŁĄD KRYTYCZNY: Nie można połączyć się z serwerem API. {e}")
-        return None, None
-    except Exception as e:
-        print(f"BŁĄD: Wystąpił nieoczekiwany problem: {e}")
         return None, None
 
 # --- Główna logika skryptu ---
@@ -98,6 +39,9 @@ def main():
     # Tablice, na których poprawnym rozpoznaniu szczególnie nam zależy
     TARGET_PLATES = {"DX56891", "KK77499"}
 
+    # Tworzymy instancję naszego klienta API
+    client = VisionServiceClient(API_URL)
+
     try:
         all_images = [f for f in os.listdir(IMAGE_DIR) if os.path.isfile(os.path.join(IMAGE_DIR, f))]
         if not all_images:
@@ -113,7 +57,7 @@ def main():
                 continue
 
             image_path = os.path.join(IMAGE_DIR, image_name)
-            recognized_plate, our_time_ms = test_single_image(image_path, ground_truth_plate)
+            recognized_plate, our_time_ms = client.recognize(image_path)
 
             if recognized_plate is not None:
                 test_count += 1

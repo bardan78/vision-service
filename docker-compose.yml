@@ -1,8 +1,9 @@
 
 services:
-  app:
+  vision-service:
     build: .
-    container_name: fastplateocr_app
+    container_name: vision_service_app
+    restart: unless-stopped
     volumes:
       - .:/app  # Mapowanie kodu aplikacji
       # Mapujemy lokalny katalog na katalog cache wewnątrz kontenera.
